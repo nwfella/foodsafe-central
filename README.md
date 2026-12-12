@@ -61,8 +61,9 @@ GitHub Actions (daily, 09:00 UTC)          GitHub Pages (static)
 │ bake.py   → index.html       │           │ data/recalls.json          │
 └──────────────────────────────┘           └────────────────────────────┘
         ▲
-        └── local watchdog (Hermes cron, daily): rebase → collect → bake → push
-            only when the published data is older than ~30 h
+        └── local watchdog (Hermes cron, daily): MONITOR ONLY — reads `origin/main` and the live
+            page, stays silent when both are fresh, and triggers this workflow if the data is
+            older than 30 h. It never commits, so there is exactly one writer.
 ```
 
 - `build_data.py` — fetch + normalize both agencies (UPC/lot/expiry parsed from free text, hazard classification, lifecycle status, per-agency meta)

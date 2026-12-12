@@ -37,13 +37,17 @@ jobs:
 
       - name: Commit if changed
         run: |
-          if ! git diff --quiet data/recalls.json data/fsis_slugs.json index.html; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/recalls.json index.html
-            [ -f data/fsis_slugs.json ] && git add data/fsis_slugs.json
-            git commit -m "chore: daily recall refresh [skip ci]"
-            git push
-          else
+          set -uo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # stage first: `git add -A` picks up a newly created fsis_slugs.json, and checking the
+          # STAGED diff avoids both the untracked-file blind spot and the old
+          # `[ -f docs ] && git add` line, which fails the whole step under bash -e.
+          git add -A data/ index.html
+          if git diff --cached --quiet; then
             echo "no change - nothing to commit"
+            exit 0
           fi
+          git commit -m "chore: daily recall refresh [skip ci]"
+          git pull --rebase --quiet origin main   # survive a concurrent manual push
+          git push
