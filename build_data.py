@@ -423,16 +423,30 @@ def main():
             print(f"FDA   : FAILED {e}", file=sys.stderr)
 
     if "fsis" in wanted:
-        known = {}
+        known, slug_src = {}, "none"
         try:
             known = fetch_wayback_slugs(args.days + 35)
+            if not known:
+                raise RuntimeError("CDX returned no notice paths")
+            slug_src = "wayback"
             os.makedirs(os.path.dirname(args.slugs_out) or ".", exist_ok=True)
             with open(args.slugs_out, "w", encoding="utf-8") as f:
                 json.dump({"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                            "count": len(known), "slugs": known}, f)
             print(f"FSIS  : wayback slug index {len(known)} notice paths", file=sys.stderr)
         except Exception as e:  # noqa: BLE001
-            print(f"  ! wayback slug index unavailable: {e}", file=sys.stderr)
+            # archive.org hiccups must NOT silently downgrade every FSIS deep link to a list link:
+            # fall back to the slug cache committed by the previous successful run.
+            print(f"  ! wayback slug index unavailable ({e}) - falling back to the committed cache",
+                  file=sys.stderr)
+            try:
+                with open(args.slugs_out, encoding="utf-8") as f:
+                    cached = (json.load(f) or {}).get("slugs") or {}
+                if cached:
+                    known, slug_src = cached, "cache"
+                    print(f"FSIS  : cached slug index {len(cached)} notice paths", file=sys.stderr)
+            except Exception as e2:  # noqa: BLE001
+                print(f"  ! no usable slug cache either: {e2}", file=sys.stderr)
         try:
             items = fetch_fsis_news(args.days)
             got = [r for r in (normalize_fsis(i, known, cutoff) for i in items) if r]
@@ -446,7 +460,8 @@ def main():
             recs.extend(ded)
             verified = sum(1 for r in ded if r.get("slug_verified"))
             sources.append({"name": "USDA FSIS recall notices (via Google News index)", "ok": True,
-                            "count": len(ded), "link_verified": verified, "error": None})
+                            "count": len(ded), "link_verified": verified,
+                            "slug_index": {"count": len(known), "source": slug_src}, "error": None})
             print(f"FSIS  : {len(ded)} notices ({verified} deep links verified via Wayback CDX)", file=sys.stderr)
         except Exception as e:  # noqa: BLE001
             sources.append({"name": "USDA FSIS recall notices (via Google News index)", "ok": False, "count": 0, "error": str(e)[:200]})
